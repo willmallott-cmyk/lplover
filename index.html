@@ -25,10 +25,14 @@ input{flex:1;min-width:0}
 .cover{aspect-ratio:1;width:100%;display:flex;align-items:center;justify-content:center;background:var(--card);position:relative;overflow:hidden;text-align:center;font-size:.8rem}
 .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .lp small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:6px;padding:20px calc(50% - 90px) 0;border-bottom:14px solid var(--ledge);perspective:800px}
+#list:empty{display:none}
+#list .lp{flex:0 0 180px;scroll-snap-align:center;border:0;padding:0 0 10px;transition:transform .15s}
+#list .cover{box-shadow:0 6px 14px #0005}
 dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width:min(92vw,340px)}
 </style></head><body><main>
 <h1>LP Shelf</h1>
-<div class="row"><button id="tShelf" class="on">My shelf</button><button id="tWish">Wishlist</button></div>
+<div class="row"><button id="tShelf" class="on">My shelf</button><button id="tSingle">Singles</button><button id="tWish">Wishlist</button></div>
 <div class="row"><input id="q" type="search" placeholder="Album, artist or barcode"><button id="find" class="go">Search</button><button id="scan">Scan barcode</button></div>
 <div id="reader"></div>
 <p id="msg" role="status"></p>
@@ -44,7 +48,7 @@ const $=id=>document.getElementById(id);
 let items=[],tab='shelf',scanner=null,n=0;
 try{items=JSON.parse(localStorage.getItem('lps'))||[]}catch(e){}
 const save=()=>{try{localStorage.setItem('lps',JSON.stringify(items))}catch(e){$('msg').textContent='Couldn’t save on this device. Back up now.'}};
-const key=a=>(a.artist+'|'+a.title).toLowerCase();
+const key=a=>(a.artist+'|'+a.title+(a.single?'|single':'')).toLowerCase();
 function tile(a,click){
  const b=document.createElement('button');b.className='lp';
  const c=document.createElement('div');c.className='cover';c.textContent=a.title;
@@ -53,10 +57,12 @@ function tile(a,click){
  const r=document.createElement('small');r.textContent=a.artist;
  b.append(c,t,r);b.onclick=click;return b}
 function draw(){
- $('tShelf').className=tab=='shelf'?'on':'';$('tWish').className=tab=='wish'?'on':'';
+ $('tShelf').className=tab=='shelf'?'on':'';$('tSingle').className=tab=='single'?'on':'';$('tWish').className=tab=='wish'?'on':'';
  const l=items.filter(a=>a.list==tab).sort((a,b)=>key(a).localeCompare(key(b)));
- $('head').textContent=l.length?l.length+(tab=='shelf'?' on the shelf':' wanted'):(tab=='shelf'?'Your shelf is empty. Search or scan to add an LP.':'No wishes yet. Search for an album to add one.');
- $('list').replaceChildren(...l.map(a=>tile(a,()=>open(a))))}
+ $('head').textContent=l.length?l.length+({shelf:' on the shelf',single:' singles',wish:' wanted'})[tab]:({shelf:'Your shelf is empty. Search or scan to add an LP.',single:'No singles yet. Search for a song or scan to add one.',wish:'No wishes yet. Search to add one.'})[tab];
+ $('list').replaceChildren(...l.map(a=>tile(a,()=>open(a))));$('list').scrollLeft=0;tilt()}
+function tilt(){const L=$('list'),box=L.getBoundingClientRect(),mid=box.left+box.width/2;for(const b of L.children){const c=b.getBoundingClientRect(),d=Math.max(-1,Math.min(1,(c.left+c.width/2-mid)/200));b.style.transform=`rotateY(${-35*d}deg) scale(${1-.15*Math.abs(d)})`}}
+$('list').onscroll=tilt;
 function open(a){
  const d=$('dlg'),have=items.find(x=>key(x)==key(a));
  d.replaceChildren();
@@ -64,18 +70,19 @@ function open(a){
  const row=document.createElement('div');row.className='row';
  const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn&&fn();d.close()};row.append(b)};
  const put=list=>{if(have)have.list=list;else items.push({...a,list});save();tab=list;clear();draw()};
- if(!have||have.list!='shelf')btn('Add to shelf',()=>put('shelf'));
+ const own=a.single?'single':'shelf';
+ if(!have||have.list!=own)btn(a.single?'Add to singles':'Add to shelf',()=>put(own));
  if(!have)btn('Add to wishlist',()=>put('wish'));
  if(have)btn('Remove',()=>{items=items.filter(x=>x!==have);save();draw()});
  btn('Close');d.append(h,row);d.showModal()}
 function clear(){$('results').replaceChildren();$('msg').textContent='';$('q').value=''}
-function itunes(term){return new Promise((res,rej)=>{
+function itunes(term,entity='album'){return new Promise((res,rej)=>{
  const cb='it'+(++n),s=document.createElement('script');
  const done=()=>{clearTimeout(t);s.remove();window[cb]=()=>{}};
  const t=setTimeout(()=>{done();rej()},9000);
- window[cb]=d=>{done();res(d.results.map(r=>({title:r.collectionName,artist:r.artistName,year:(r.releaseDate||'').slice(0,4),art:(r.artworkUrl100||'').replace('100x100','600x600')})))};
+ window[cb]=d=>{done();res(d.results.map(r=>({title:entity=='song'?r.trackName:r.collectionName,artist:r.artistName,year:(r.releaseDate||'').slice(0,4),art:(r.artworkUrl100||'').replace('100x100','600x600')})))};
  s.onerror=()=>{done();rej()};
- s.src='https://itunes.apple.com/search?entity=album&limit=12&country=GB&term='+encodeURIComponent(term)+'&callback='+cb;
+ s.src='https://itunes.apple.com/search?entity='+entity+'&limit=12&country=GB&term='+encodeURIComponent(term)+'&callback='+cb;
  document.body.append(s)})}
 async function barcode(code){
  const r=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&query=barcode:'+code);
@@ -91,7 +98,8 @@ async function search(v){
  $('msg').textContent='Searching…';$('results').replaceChildren();
  try{
   const isCode=/^\d{8,14}$/.test(v);
-  const found=isCode?await barcode(v):await itunes(v);
+  const single=tab=='single';
+  const found=(isCode?await barcode(v):await itunes(v,single?'song':'album')).map(a=>single?{...a,single:true}:a);
   $('msg').textContent=found.length?'Tap an album to add it.':isCode?'Barcode '+v+' not found. Search by album name instead.':'No albums found. Try the artist name too.';
   $('results').replaceChildren(...found.map(a=>tile(a,()=>open(a))))
  }catch(e){$('msg').textContent='Search failed. Check your connection and try again.'}}
@@ -107,6 +115,7 @@ $('scan').onclick=async()=>{
 $('find').onclick=()=>search($('q').value);
 $('q').onkeydown=e=>{if(e.key=='Enter')search(e.target.value)};
 $('tShelf').onclick=()=>{tab='shelf';clear();draw()};
+$('tSingle').onclick=()=>{tab='single';clear();draw()};
 $('tWish').onclick=()=>{tab='wish';clear();draw()};
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='lp-shelf-backup.json';a.click()};
 $('imp').onclick=()=>$('file').click();
