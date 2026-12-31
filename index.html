@@ -25,14 +25,18 @@ input{flex:1;min-width:0}
 .cover{aspect-ratio:1;width:100%;display:flex;align-items:center;justify-content:center;background:var(--card);position:relative;overflow:hidden;text-align:center;font-size:.8rem}
 .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .lp small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:6px;padding:20px calc(50% - 90px) 0;border-bottom:14px solid var(--ledge);perspective:800px}
+#list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:6px;padding:20px calc(50% - 65px) 0;border-bottom:14px solid var(--ledge);perspective:800px}
 #list:empty{display:none}
-#list .lp{flex:0 0 180px;scroll-snap-align:center;border:0;padding:0 0 10px;transition:transform .15s}
+#list .lp{flex:0 0 130px;scroll-snap-align:center;border:0;padding:0 0 10px;transition:transform .15s}
 #list .cover{box-shadow:0 6px 14px #0005}
+#list.wall{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 0;padding:0;border:0;overflow:visible;perspective:none}
+@media(min-width:600px){#list.wall{grid-template-columns:repeat(8,1fr)}}
+#list.wall .lp{border-bottom:8px solid var(--ledge);padding:0 4px 4px;font-size:.8rem}
+#list.wall .cover{font-size:.65rem}
 dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width:min(92vw,340px)}
 </style></head><body><main>
 <h1>LP Shelf</h1>
-<div class="row"><button id="tShelf" class="on">My shelf</button><button id="tSingle">Singles</button><button id="tWish">Wishlist</button></div>
+<div class="row"><button id="tShelf" class="on">My shelf</button><button id="tAll">All LPs</button><button id="tSingle">Singles</button><button id="tWish">Wishlist</button></div>
 <div class="row"><input id="q" type="search" placeholder="Album, artist or barcode"><button id="find" class="go">Search</button><button id="scan">Scan barcode</button></div>
 <div id="reader"></div>
 <p id="msg" role="status"></p>
@@ -57,11 +61,11 @@ function tile(a,click){
  const r=document.createElement('small');r.textContent=a.artist;
  b.append(c,t,r);b.onclick=click;return b}
 function draw(){
- $('tShelf').className=tab=='shelf'?'on':'';$('tSingle').className=tab=='single'?'on':'';$('tWish').className=tab=='wish'?'on':'';
- const l=items.filter(a=>a.list==tab).sort((a,b)=>key(a).localeCompare(key(b)));
- $('head').textContent=l.length?l.length+({shelf:' on the shelf',single:' singles',wish:' wanted'})[tab]:({shelf:'Your shelf is empty. Search or scan to add an LP.',single:'No singles yet. Search for a song or scan to add one.',wish:'No wishes yet. Search to add one.'})[tab];
+ $('tShelf').className=tab=='shelf'?'on':'';$('tAll').className=tab=='all'?'on':'';$('list').className=tab=='all'?'wall':'';$('tSingle').className=tab=='single'?'on':'';$('tWish').className=tab=='wish'?'on':'';
+ const l=items.filter(a=>a.list==(tab=='all'?'shelf':tab)).sort((a,b)=>key(a).localeCompare(key(b)));
+ $('head').textContent=l.length?l.length+({shelf:' on the shelf',all:' LPs',single:' singles',wish:' wanted'})[tab]:({all:'No LPs yet. Search or scan to add one.',shelf:'Your shelf is empty. Search or scan to add an LP.',single:'No singles yet. Search for a song or scan to add one.',wish:'No wishes yet. Search to add one.'})[tab];
  $('list').replaceChildren(...l.map(a=>tile(a,()=>open(a))));$('list').scrollLeft=0;tilt()}
-function tilt(){const L=$('list'),box=L.getBoundingClientRect(),mid=box.left+box.width/2;for(const b of L.children){const c=b.getBoundingClientRect(),d=Math.max(-1,Math.min(1,(c.left+c.width/2-mid)/200));b.style.transform=`rotateY(${-35*d}deg) scale(${1-.15*Math.abs(d)})`}}
+function tilt(){const L=$('list'),box=L.getBoundingClientRect(),mid=box.left+box.width/2;if(!L.className)for(const b of L.children){const c=b.getBoundingClientRect(),d=Math.max(-1,Math.min(1,(c.left+c.width/2-mid)/200));b.style.transform=`rotateY(${-35*d}deg) scale(${1-.15*Math.abs(d)})`}}
 $('list').onscroll=tilt;
 function open(a){
  const d=$('dlg'),have=items.find(x=>key(x)==key(a));
@@ -115,6 +119,7 @@ $('scan').onclick=async()=>{
 $('find').onclick=()=>search($('q').value);
 $('q').onkeydown=e=>{if(e.key=='Enter')search(e.target.value)};
 $('tShelf').onclick=()=>{tab='shelf';clear();draw()};
+$('tAll').onclick=()=>{tab='all';clear();draw()};
 $('tSingle').onclick=()=>{tab='single';clear();draw()};
 $('tWish').onclick=()=>{tab='wish';clear();draw()};
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='lp-shelf-backup.json';a.click()};
