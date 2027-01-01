@@ -30,6 +30,7 @@ input{flex:1;min-width:0}
 @media(min-width:600px){#list{grid-template-columns:repeat(8,1fr)}}
 #list .lp{border-bottom:8px solid var(--ledge);padding:0 4px 4px;font-size:.8rem}
 #list .cover{font-size:.65rem}
+dialog input,dialog label{display:block;width:100%;margin:8px 0}
 dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width:min(92vw,340px)}
 </style></head><body><main>
 <h1>LP Shelf</h1>
@@ -38,6 +39,7 @@ dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width
 <p id="msg" role="status"></p>
 <div id="results" class="grid"></div>
 <h2 id="head"></h2>
+<p><button id="manual">Add manually</button></p>
 <p><button id="share" class="go" hidden>Send wishlist on WhatsApp</button></p>
 <div id="list" class="grid"></div>
 <div class="row" style="margin-top:30px"><button id="exp">Back up</button><button id="imp">Restore</button><input id="file" type="file" accept=".json" hidden></div>
@@ -59,6 +61,7 @@ function tile(a,click){
 function draw(){
  $('tShelf').className=tab=='shelf'?'on':'';$('tSingle').className=tab=='single'?'on':'';$('tWish').className=tab=='wish'?'on':'';
  const l=items.filter(a=>a.list==tab).sort((a,b)=>key(a).localeCompare(key(b)));
+ $('manual').hidden=tab=='wish';
  $('share').hidden=!(tab=='wish'&&l.length);
  $('head').textContent=l.length?l.length+({shelf:' on the shelf',single:' singles',wish:' wanted'})[tab]:({shelf:'Your shelf is empty. Search to add an LP.',single:'No singles yet. Search for a song to add one.',wish:'No wishes yet. Search to add one.'})[tab];
  $('list').replaceChildren(...l.map(a=>tile(a,()=>showAlbum(a))))}
@@ -101,6 +104,28 @@ $('share').onclick=()=>{
  const l=items.filter(a=>a.list=='wish').sort((a,b)=>key(a).localeCompare(key(b)));
  const text='My vinyl wishlist:\n'+l.map(a=>'• '+a.title+' – '+a.artist+(a.single?' (single)':'')).join('\n');
  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')};
+function shrink(file){return new Promise((res,rej)=>{
+ const i=new Image(),u=URL.createObjectURL(file);
+ i.onload=()=>{const side=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=400;
+  c.getContext('2d').drawImage(i,(i.width-side)/2,(i.height-side)/2,side,side,0,0,400,400);
+  URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.7))};
+ i.onerror=rej;i.src=u})}
+$('manual').onclick=()=>{
+ const d=$('dlg'),single=tab=='single';
+ d.innerHTML='<b></b><input id="mArtist" placeholder="Artist"><input id="mTitle" placeholder="Title"><label>Cover photo<input id="mPhoto" type="file" accept="image/*" capture="environment"></label><p id="mMsg" role="status"></p><div class="row"><button id="mSave" class="go">Save</button><button id="mClose">Close</button></div>';
+ d.querySelector('b').textContent=single?'Add a single':'Add an album';
+ $('mClose').onclick=()=>d.close();
+ $('mSave').onclick=async()=>{
+  const artist=$('mArtist').value.trim(),title=$('mTitle').value.trim(),file=$('mPhoto').files[0];
+  if(!artist||!title){$('mMsg').textContent='Enter both artist and title.';return}
+  const a={artist,title,art:'',list:single?'single':'shelf'};if(single)a.single=true;
+  if(items.some(x=>key(x)==key(a))){$('mMsg').textContent='That one is already saved.';return}
+  $('mSave').disabled=true;
+  try{if(file)a.art=await shrink(file);
+   localStorage.setItem('lps',JSON.stringify([...items,a]));
+   items.push(a);d.close();draw()
+  }catch(e){$('mSave').disabled=false;$('mMsg').textContent='Couldn’t save. Try again without the photo, or back up and free some space.'}};
+ d.showModal()};
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='lp-shelf-backup.json';a.click()};
 $('imp').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;const k=new Set(items.map(key));items.push(...d.filter(a=>a.title&&!k.has(key(a))));save();draw()}catch(x){$('msg').textContent='That isn’t an LP Shelf backup file.'}};
