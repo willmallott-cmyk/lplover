@@ -34,8 +34,7 @@ dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width
 </style></head><body><main>
 <h1>LP Shelf</h1>
 <div class="row"><button id="tShelf" class="on">My shelf</button><button id="tSingle">Singles</button><button id="tWish">Wishlist</button></div>
-<div class="row"><input id="q" type="search" placeholder="Album, artist or barcode"><button id="find" class="go">Search</button><button id="scan">Scan barcode</button></div>
-<div id="reader"></div>
+<div class="row"><input id="q" type="search" placeholder="Album or artist"><button id="find" class="go">Search</button></div>
 <p id="msg" role="status"></p>
 <div id="results" class="grid"></div>
 <h2 id="head"></h2>
@@ -44,10 +43,9 @@ dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width
 <div class="row" style="margin-top:30px"><button id="exp">Back up</button><button id="imp">Restore</button><input id="file" type="file" accept=".json" hidden></div>
 </main>
 <dialog id="dlg"></dialog>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let items=[],tab='shelf',scanner=null,n=0;
+let items=[],tab='shelf',n=0;
 try{items=JSON.parse(localStorage.getItem('lps'))||[]}catch(e){}
 const save=()=>{try{localStorage.setItem('lps',JSON.stringify(items))}catch(e){$('msg').textContent='Couldn’t save on this device. Back up now.'}};
 const key=a=>(a.artist+'|'+a.title+(a.single?'|single':'')).toLowerCase();
@@ -62,9 +60,9 @@ function draw(){
  $('tShelf').className=tab=='shelf'?'on':'';$('tSingle').className=tab=='single'?'on':'';$('tWish').className=tab=='wish'?'on':'';
  const l=items.filter(a=>a.list==tab).sort((a,b)=>key(a).localeCompare(key(b)));
  $('share').hidden=!(tab=='wish'&&l.length);
- $('head').textContent=l.length?l.length+({shelf:' on the shelf',single:' singles',wish:' wanted'})[tab]:({shelf:'Your shelf is empty. Search or scan to add an LP.',single:'No singles yet. Search for a song or scan to add one.',wish:'No wishes yet. Search to add one.'})[tab];
- $('list').replaceChildren(...l.map(a=>tile(a,()=>open(a))))}
-function open(a){
+ $('head').textContent=l.length?l.length+({shelf:' on the shelf',single:' singles',wish:' wanted'})[tab]:({shelf:'Your shelf is empty. Search to add an LP.',single:'No singles yet. Search for a song to add one.',wish:'No wishes yet. Search to add one.'})[tab];
+ $('list').replaceChildren(...l.map(a=>tile(a,()=>showAlbum(a))))}
+function showAlbum(a){
  const d=$('dlg'),have=items.find(x=>key(x)==key(a));
  d.replaceChildren();
  const h=document.createElement('p');h.textContent=a.title+', '+a.artist+(a.year?' ('+a.year+')':'');
@@ -85,34 +83,15 @@ function itunes(term,entity='album'){return new Promise((res,rej)=>{
  s.onerror=()=>{done();rej()};
  s.src='https://itunes.apple.com/search?entity='+entity+'&limit=12&country=GB&term='+encodeURIComponent(term)+'&callback='+cb;
  document.body.append(s)})}
-async function barcode(code){
- const r=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&query=barcode:'+code);
- if(!r.ok)throw 0;
- const m=(await r.json()).releases?.[0];
- if(!m)return[];
- const a={title:m.title,artist:(m['artist-credit']||[]).map(x=>x.name+(x.joinphrase||'')).join(''),year:(m.date||'').slice(0,4),art:'https://coverartarchive.org/release/'+m.id+'/front-500'};
- const hit=(await itunes(a.artist+' '+a.title).catch(()=>[]))[0];
- if(hit)a.art=hit.art;
- return[a]}
 async function search(v){
  v=v.trim();if(!v)return;
  $('msg').textContent='Searching…';$('results').replaceChildren();
  try{
-  const isCode=/^\d{8,14}$/.test(v);
   const single=tab=='single';
-  const found=(isCode?await barcode(v):await itunes(v,single?'song':'album')).map(a=>single?{...a,single:true}:a);
-  $('msg').textContent=found.length?'Tap an album to add it.':isCode?'Barcode '+v+' not found. Search by album name instead.':'No albums found. Try the artist name too.';
-  $('results').replaceChildren(...found.map(a=>tile(a,()=>open(a))))
+  const found=(await itunes(v,single?'song':'album')).map(a=>single?{...a,single:true}:a);
+  $('msg').textContent=found.length?'Tap an album to add it.':'No albums found. Try the artist name too.';
+  $('results').replaceChildren(...found.map(a=>tile(a,()=>showAlbum(a))))
  }catch(e){$('msg').textContent='Search failed. Check your connection and try again.'}}
-async function stop(){const s=scanner;scanner=null;$('scan').textContent='Scan barcode';if(s){try{await s.stop();s.clear()}catch(e){}}}
-$('scan').onclick=async()=>{
- if(scanner)return stop();
- try{
-  const F=Html5QrcodeSupportedFormats;
-  scanner=new Html5Qrcode('reader',{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E]});
-  $('scan').textContent='Stop scanning';
-  await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:140}},code=>{if(!scanner)return;stop();$('q').value=code;search(code)});
- }catch(e){scanner=null;$('scan').textContent='Scan barcode';$('msg').textContent='Camera unavailable. Allow camera access, or type the barcode number.'}};
 $('find').onclick=()=>search($('q').value);
 $('q').onkeydown=e=>{if(e.key=='Enter')search(e.target.value)};
 $('tShelf').onclick=()=>{tab='shelf';clear();draw()};
